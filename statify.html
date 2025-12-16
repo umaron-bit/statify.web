@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Statify</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="shortcut icon" href="assets/cadb41b7-e781-4369-b5d3-9949dcfe6c05-md.jpeg" type="image/x-icon">
+
+<style>
+:root {
+  --bg1: #007BA7; /* Cerulean */
+  --bg2: #FFD700; /* Gold */
+  --card: rgba(255, 255, 255, 0.1);
+  --accent: #FFD700;
+}
+body {
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:linear-gradient(135deg,var(--bg1),var(--bg2));
+  color:#fff;
+}
+header {
+  text-align:center;
+  padding:20px;
+  border-bottom:2px solid rgba(255,255,255,0.3);
+}
+header h1 { margin:0; color:var(--accent); }
+header button { margin:5px; }
+
+.container { max-width:1100px; margin:20px auto; padding:15px; }
+
+.card {
+  background:var(--card);
+  border-radius:14px;
+  padding:20px;
+  margin-bottom:20px;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);
+}
+.card h2 { margin-top:0; color:var(--accent); }
+
+input,button {
+  padding:10px;
+  border-radius:8px;
+  border:none;
+  font-size:1rem;
+}
+input {
+  width:100%;
+  margin-bottom:10px;
+  background:rgba(255,255,255,0.2);
+  color:#fff;
+}
+button {
+  cursor:pointer;
+  font-weight:bold;
+  background:var(--accent);
+  color:#007BA7;
+}
+button:hover {
+  opacity:0.85;
+}
+
+table { width:100%; border-collapse:collapse; }
+th,td { padding:12px; border-bottom:1px solid rgba(255,255,255,0.3); text-align:center; }
+th { color:rgba(255,255,255,0.7); }
+.actions button { margin:3px; background:rgba(0,0,0,0.3); color:#fff; }
+.actions button:hover { background:rgba(0,0,0,0.5); }
+.leader { background:rgba(0,0,0,0.4); }
+
+#winnerPopup {
+  position:fixed;
+  inset:0;
+  display:none;
+  background:rgba(0,0,0,0.85);
+  align-items:center;
+  justify-content:center;
+}
+.popup {
+  background:rgba(255,255,255,0.1);
+  padding:30px;
+  border-radius:16px;
+  text-align:center;
+}
+.popup h1 { color:var(--accent); }
+
+.confetti {
+  position:fixed;
+  width:10px;
+  height:10px;
+  top:-10px;
+  animation:fall linear forwards;
+}
+@keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+
+canvas { width:100%; max-height:300px; background:rgba(255,255,255,0.1); border-radius:12px; }
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Statify</h1>
+  <p>Visit the changelog <a href="statifychangelog.html" target="_blank">here</a></p>
+</header>
+
+<div class="container">
+
+<!-- Add Player -->
+<div class="card">
+  <h2>Add Player</h2>
+  <input id="nameInput" placeholder="Name">
+  <button onclick="addPlayer()">Add</button>
+</div>
+
+<!-- Scoreboard -->
+<div class="card">
+  <h2>Scoreboard – Round <span id="roundNum">1</span></h2>
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Score</th><th>Actions</th></tr>
+    </thead>
+    <tbody id="scoreTable"></tbody>
+  </table>
+</div>
+
+<!-- Controls -->
+<div class="card">
+  <button onclick="nextRound()">Next Round</button>
+  <button onclick="endMatch()">End Match</button>
+  <button onclick="resetAll()">Reset</button>
+</div>
+
+<!-- Stats -->
+<div class="card">
+  <h2>📊 Stats</h2>
+  <div id="stats"></div>
+</div>
+
+<!-- Graph -->
+<div class="card">
+  <h2>📈 Graph</h2>
+  <canvas id="graph" height="300"></canvas>
+</div>
+
+<!-- Match History -->
+<div class="card">
+  <h2>🏆 Match History</h2>
+  <div id="history"></div>
+</div>
+
+</div>
+
+<!-- Winner Popup -->
+<div id="winnerPopup">
+  <div class="popup">
+    <h1 id="winnerName"></h1>
+    <p>Winner 🏆</p>
+    <button onclick="closePopup()">Close</button>
+  </div>
+</div>
+
+<script>
+let state = {
+  round:1, players:[], rounds:[], history:[]
+};
+
+function save(){ localStorage.setItem("statify",JSON.stringify(state)); }
+function load(){ const s = localStorage.getItem("statify"); if(s) state=JSON.parse(s); }
+
+function render(){
+  document.getElementById("roundNum").textContent=state.round;
+  const tb=document.getElementById("scoreTable"); tb.innerHTML="";
+  state.players.sort((a,b)=>b.score-a.score);
+  state.players.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    if(i===0&&state.players.length>1) tr.className="leader";
+    tr.innerHTML=`
+      <td>${p.name}</td>
+      <td>${p.score}</td>
+      <td class="actions">
+        <button onclick="score(${i},1)">+1</button>
+        <button onclick="score(${i},5)">+5</button>
+        <button onclick="score(${i},-1)">-1</button>
+      </td>`;
+    tb.appendChild(tr);
+  });
+  renderStats(); renderGraph(); renderHistory();
+}
+
+function addPlayer(){ const n=nameInput.value.trim(); if(!n) return; state.players.push({name:n,score:0}); nameInput.value=""; save(); render(); }
+function score(i,v){ state.players[i].score+=v; save(); render(); }
+function nextRound(){ state.rounds.push({round:state.round,scores:JSON.parse(JSON.stringify(state.players))}); state.round++; save(); render(); }
+function endMatch(){ if(!state.players.length) return; const w=[...state.players].sort((a,b)=>b.score-a.score)[0]; state.history.push({date:new Date().toLocaleString(), winner:w.name}); document.getElementById("winnerName").textContent=w.name; document.getElementById("winnerPopup").style.display="flex"; confetti(); save(); }
+function closePopup(){ document.getElementById("winnerPopup").style.display="none"; }
+
+function renderStats(){
+  const s=document.getElementById("stats");
+  if(!state.rounds.length){ s.innerHTML="No stats yet."; return; }
+  s.innerHTML=state.players.map(p=>{
+    const arr=state.rounds.map(r=>r.scores.find(x=>x.name===p.name)?.score||0);
+    const avg=(arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1);
+    return `<p><strong>${p.name}</strong> – Avg: ${avg}, Best: ${Math.max(...arr)}</p>`;
+  }).join("");
+}
+
+function renderGraph(){
+  const c=graph,ctx=c.getContext("2d"); ctx.clearRect(0,0,c.width,c.height);
+  if(!state.rounds.length) return;
+  const colors=["#FFD700","#00BFFF","#FF8C00","#7FFF00"];
+  state.players.forEach((p,i)=>{
+    ctx.strokeStyle=colors[i%colors.length]; ctx.beginPath();
+    state.rounds.forEach((r,ri)=>{
+      const v=r.scores.find(x=>x.name===p.name)?.score||0;
+      const x=(ri/(state.rounds.length-1||1))*c.width;
+      const y=c.height-v*5;
+      ri?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    });
+    ctx.stroke();
+  });
+}
+
+function renderHistory(){ history.innerHTML=state.history.length?state.history.map(h=>`<p>${h.date} – 🏆 ${h.winner}</p>`).join(""):"No matches yet."; }
+function resetAll(){ if(confirm("Reset everything?")){ state.round=1; state.players=[]; state.rounds=[]; state.history=[]; save(); render(); } }
+
+function confetti(){ for(let i=0;i<120;i++){ const d=document.createElement("div"); d.className="confetti"; d.style.left=Math.random()*100+"vw"; d.style.background=`hsl(${Math.random()*360},100%,50%)`; d.style.animationDuration=(Math.random()*2+2)+"s"; document.body.appendChild(d); setTimeout(()=>d.remove(),3500); } }
+
+load(); render();
+</script>
+
+</body>
+</html>
